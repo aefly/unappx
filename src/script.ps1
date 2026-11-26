@@ -38,12 +38,20 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if (-not $isAdmin) {
     Write-Host "Not running as administrator. Attempting to self-elevate..." -ForegroundColor Yellow
     $scriptPath = $PSCommandPath
-    if (-not $scriptPath) {
-        Fail "Cannot determine script path for elevation. Please run this script from a file, not from a paste or pipe."
+    if ($scriptPath) {
+        # Run from a file: relaunch that same file
+        $elevatedArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"")
+    }
+    else {
+        # Run via 'irm ... | iex' (no file on disk): the elevated process downloads the script again
+        $scriptUrl = 'https://raw.githubusercontent.com/aefly/unappx/main/src/script.ps1'
+        $command = "irm '$scriptUrl' | iex"
+        $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($command))
+        $elevatedArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encoded)
     }
     try {
         Start-Process -FilePath "powershell.exe" `
-            -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"") `
+            -ArgumentList $elevatedArgs `
             -Verb RunAs -ErrorAction Stop
     }
     catch {
