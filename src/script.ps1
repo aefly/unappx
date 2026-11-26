@@ -11,7 +11,7 @@
 #  - Removes the selected packages for new user accounts (deprovision)
 #
 #  IMPORTANT NOTES:
-#  - This script MUST be run as Administrator
+#  - This script requires Administrator rights (it self-elevates via UAC)
 #  - Removed packages can be reinstalled from the Microsoft Store later
 #  - Some system apps may not be removable due to Windows protections
 #  - Removing the provisioned package prevents it from being installed for
@@ -20,14 +20,36 @@
 #
 #  CREDITS:
 #  - Dev : aefly
-#  - Version : 1.0
+#  - Version : 1.1
 #  - Source : https://github.com/aely/unappx
 # =============================================================================
 
-# Check if running as administrator
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host "This script must be run as administrator. Please restart PowerShell as administrator and try again." -ForegroundColor Red
-    exit
+
+# Self-elevation
+function Fail {
+    param([string]$Message)
+    Write-Host "[ERROR] $Message" -ForegroundColor Red
+    Write-Host ""
+    Read-Host "Press Enter to close" | Out-Null
+    exit 1
+}
+
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    Write-Host "Not running as administrator. Attempting to self-elevate..." -ForegroundColor Yellow
+    $scriptPath = $PSCommandPath
+    if (-not $scriptPath) {
+        Fail "Cannot determine script path for elevation. Please run this script from a file, not from a paste or pipe."
+    }
+    try {
+        Start-Process -FilePath "powershell.exe" `
+            -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"") `
+            -Verb RunAs -ErrorAction Stop
+    }
+    catch {
+        Fail "Elevation failed or was declined: $($_.Exception.Message)"
+    }
+    exit 0
 }
 
 # Log directory and path
